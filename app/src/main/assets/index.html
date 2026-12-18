@@ -73,6 +73,7 @@ main{max-width:720px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-botto
 #noMic{margin:12px 4px 0;font-size:14px;color:var(--mute)}
 </style>
 <section id="vRec">
+  <div class="spk" id="spk"></div>
   <div class="card note">
     <textarea id="out" placeholder="아래 빨간 마이크를 누르고 말해 보세요.&#10;적힌 글은 직접 고칠 수도 있어요."></textarea>
     <div id="live" aria-live="polite"></div>
@@ -183,6 +184,74 @@ main{max-width:720px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-botto
 </section>
 
 <style>
+.spk{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none;align-items:center}
+.spk .chip{flex:none}
+.spk .chip i,.leg .chip i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.spk .chip.on{background:var(--c);color:#fff;box-shadow:none}
+.spk .chip.on i{background:#fff}
+.spk input,.leg input{width:96px;min-height:40px;border-radius:999px;border:2px solid var(--c);background:var(--card);padding:0 12px;font-size:16px}
+.spk .ghost{color:var(--mute)}
+.meet{padding:22px 20px}
+.meet h2{font-size:34px}
+.meet p{color:var(--mute);margin:6px 0 0;font-size:15px}
+#mTime{font-family:"Do Hyeon",sans-serif;font-size:72px;line-height:1;text-align:center;margin:10px 0 6px;font-variant-numeric:tabular-nums}
+#mBars{display:flex;gap:4px;height:64px;align-items:center;justify-content:center;margin:8px 0 18px}
+#mBars i{width:6px;border-radius:3px;background:var(--red);height:6%;transition:height .1s}
+.recdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);margin-right:6px;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+#mBar{height:12px;border-radius:9px;background:var(--rule);overflow:hidden;margin:16px 0 8px}
+#mBar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+#mStage{font-weight:700;margin:14px 0 0}
+.leg{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.bub{display:grid;grid-template-columns:4px minmax(0,1fr);gap:12px;padding:14px 16px;margin-bottom:10px}
+.bub>b{background:var(--c);border-radius:4px}
+.bub .who{display:flex;gap:8px;align-items:baseline;min-height:32px}
+.bub .who button{font-weight:700;color:var(--c);padding:0;font-size:15px}
+.bub .who span{color:var(--mute);font-size:12px}
+.bub p{margin:2px 0 0;font-size:17px}
+.pick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pick button{min-height:36px;padding:0 12px;border-radius:999px;color:#fff;background:var(--c);font-size:13px;font-weight:700}
+</style>
+<section id="vMeet" hidden>
+  <div class="card meet" id="mIdle">
+    <h2>회의 받아 적기</h2>
+    <p>여러 사람의 대화를 녹음한 뒤, 휴대폰 안에서 <b>목소리로 사람을 나눠</b> 적어 드려요. 인터넷이 없어도 되고 녹음은 밖으로 나가지 않아요.</p>
+    <div class="lbl" style="margin-top:18px">참석 인원 (알면 더 정확해요)</div>
+    <div class="sets" id="mCount" style="flex-wrap:wrap;padding-bottom:0"></div>
+    <button class="btn" id="mRec">● 녹음 시작</button>
+    <p style="font-size:13px">녹음하는 동안 앱을 켜 둔 채로, 휴대폰을 사람들 가운데에 놓아 주세요. 최대 60분까지 녹음할 수 있어요.</p>
+  </div>
+  <div class="card meet" id="mLive" hidden>
+    <p style="text-align:center;margin:0"><span class="recdot"></span>녹음 중</p>
+    <div id="mTime">00:00</div>
+    <div id="mBars"></div>
+    <button class="btn" id="mStop">■ 멈추고 사람별로 정리</button>
+    <button class="btn dark" id="mCancel" style="background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--rule)">녹음 버리기</button>
+  </div>
+  <div class="card meet" id="mWork" hidden>
+    <h2>정리하는 중…</h2>
+    <p>녹음 길이에 따라 몇 분 걸릴 수 있어요. 앱을 닫지 마세요.</p>
+    <div id="mBar"><i></i></div>
+    <div style="display:flex;justify-content:space-between"><span id="mStage">준비 중</span><span id="mPct">0%</span></div>
+  </div>
+  <div id="mRes" hidden>
+    <div class="acts" style="padding-top:0">
+      <button class="chip" id="mCopy">복사</button>
+      <button class="chip" id="mShare">공유</button>
+      <button class="chip" id="mKeep">보관</button>
+      <button class="chip" id="mNew">새 녹음</button>
+    </div>
+    <div class="lbl">이름을 누르면 바꿀 수 있어요</div>
+    <div class="leg" id="mLeg"></div>
+    <div id="mList"></div>
+  </div>
+  <div class="card meet" id="mNA" hidden>
+    <h2>앱에서만 돼요</h2>
+    <p>사람별로 나눠 적는 기능은 안드로이드 받아쓰기 앱에서만 쓸 수 있어요.</p>
+  </div>
+</section>
+
+<style>
 .empty{text-align:center;color:var(--mute);padding:60px 20px}
 .empty svg{width:56px;height:56px;opacity:.4}
 .item{padding:16px 18px;margin-bottom:12px;display:block;width:100%;text-align:left}
@@ -198,13 +267,14 @@ main{max-width:720px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-botto
 
 <style>
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--card);box-shadow:0 -1px 0 var(--rule);display:flex;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
-nav.tabs button{flex:1;min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--mute);border-radius:14px}
+nav.tabs button{flex:1;min-height:56px;min-width:0;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--mute);border-radius:14px}
 nav.tabs svg{width:24px;height:24px}
 nav.tabs button[aria-selected=true]{color:var(--red)}
 </style>
 <nav class="tabs" role="tablist">
   <button role="tab" data-t="rec" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>받아쓰기</button>
   <button role="tab" data-t="pra" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg>연습</button>
+  <button role="tab" data-t="meet" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M3 19c.8-3.3 3.2-5 6-5s5.2 1.7 6 5M15 14.6c2.6-.3 4.8 1 5.6 4"/></svg>회의</button>
   <button role="tab" data-t="notes" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>보관함</button>
 </nav>
 
@@ -219,7 +289,7 @@ const SETS={
  "2학년":["할머니께서 맛있는 떡을 만들어 주셨다.","책을 읽으면 마음이 넓어집니다.","강아지가 꼬리를 흔들며 반겨 주었다.","햇볕이 따뜻해서 기분이 좋았다.","짝꿍과 사이좋게 지내기로 약속했다.","달님이 창문 너머로 웃고 있었다.","넓은 운동장에서 줄넘기를 했다.","읽고 싶은 책을 빌려 왔습니다.","박물관에서 옛날 물건을 구경했다.","오늘은 몹시 추워서 장갑을 꼈다."]
 };
 const LS="dictation.v2";
-let S={tab:"rec",text:"",set:"1학년",custom:[],idx:0,res:[],answers:[],checked:false,notes:[],edit:false};
+let S={spk:{names:["화자 1","화자 2"],cur:-1},meet:{segs:[],names:{},count:0},tab:"rec",text:"",set:"1학년",custom:[],idx:0,res:[],answers:[],checked:false,notes:[],edit:false};
 try{const s=JSON.parse(localStorage.getItem(LS)||"null");if(s)S={...S,...s}}catch(e){}
 const hd=self.claude?.hot?.data;if(hd&&hd.set)S={...S,...hd};
 self.claude?.hot?.snapshot?.(()=>S);
@@ -237,12 +307,12 @@ function nativeTts(){let pend=null;const hs=[];
 async function cap(n){if(NB)return n==="dictation"?nativeDict():nativeTts();try{return await self.claude?.use?.(n)||null}catch(e){return null}}
 
 /* 탭 */
-const subs={rec:"말하면 적어 드려요",pra:"듣고 쓰면 빨간 펜으로 채점해요",notes:"보관한 글"};
+const subs={rec:"말하면 적어 드려요",pra:"듣고 쓰면 빨간 펜으로 채점해요",meet:"여러 사람 대화를 사람별로",notes:"보관한 글"};
 function tab(t){S.tab=t;document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));
  const pra=t==="pra",n=list().length,edit=pra&&S.set==="내 문장"&&(S.edit||!n);
  $("sets").hidden=!pra;$("vRec").hidden=t!=="rec";$("fab").hidden=t!=="rec"||micOff;
  $("vCustom").hidden=!edit;$("vPra").hidden=!pra||edit||S.idx>=n;$("vDone").hidden=!pra||edit||S.idx<n;
- $("vNotes").hidden=t!=="notes";$("sub").textContent=subs[t];
+ $("vNotes").hidden=t!=="notes";$("vMeet").hidden=t!=="meet";$("sub").textContent=subs[t];
  if(t==="notes")renderNotes();save()}
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
@@ -323,6 +393,61 @@ function renderNotes(){const N=S.notes;
  :`<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><p>아직 보관한 글이 없어요.<br>받아쓰기 화면에서 ‘보관’을 눌러 보세요.</p></div>`;
  $("notes").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{setText(N[+b.dataset.o].t);tab("rec")});
  $("notes").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{N.splice(+b.dataset.d,1);save();renderNotes();toast("삭제했어요")})}
+
+/* 화자 색 */
+const COL=["#e0362c","#2350d8","#0f8a5f","#c46a12","#7b3fc4","#c2185b","#00838f","#6b7a1e","#795548","#4a5a6a"];
+const col=i=>COL[i%COL.length];
+
+/* 받아쓰기: 화자 버튼 */
+let spkEdit=false;
+function renderSpk(){const P=S.spk;
+ $("spk").innerHTML=(spkEdit?P.names.map((n,i)=>`<input style="--c:${col(i)}" data-i="${i}" value="${esc(n)}" maxlength="12">`).join("")
+  :P.names.map((n,i)=>`<button class="chip${P.cur===i?" on":""}" style="--c:${col(i)}" data-i="${i}"><i></i>${esc(n)}</button>`).join(""))
+  +(spkEdit?`<button class="chip" id="spkDone">완료</button>`:`<button class="chip ghost" id="spkAdd">+ 사람</button><button class="chip ghost" id="spkEd">이름</button>`);
+ $("spk").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(P.cur===i)return;P.cur=i;
+  const v=out.value.replace(/\s+$/,"");setText((v?v+"\n":"")+P.names[i]+": ");out.focus();out.setSelectionRange(out.value.length,out.value.length);renderSpk();save()});
+ $("spk").querySelectorAll("input").forEach(e=>e.oninput=()=>{P.names[+e.dataset.i]=e.value.trim()||`화자 ${+e.dataset.i+1}`;save()});
+ $("spkAdd")&&($("spkAdd").onclick=()=>{if(P.names.length>=10)return toast("최대 10명까지예요");P.names.push(`화자 ${P.names.length+1}`);save();renderSpk()});
+ $("spkEd")&&($("spkEd").onclick=()=>{spkEdit=true;renderSpk();$("spk").querySelector("input")?.focus()});
+ $("spkDone")&&($("spkDone").onclick=()=>{spkEdit=false;renderSpk()});}
+renderSpk();
+
+/* 회의: 사람별 받아 적기 */
+const M=S.meet;const canMeet=!!(NB&&NB.meetAvailable);
+const mm=t=>{t=Math.floor(t);return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")};
+const mName=i=>M.names[i]||`화자 ${i+1}`;
+let lv=new Array(28).fill(0);
+$("mBars").innerHTML=lv.map(()=>"<i></i>").join("");
+function mShow(w){["mIdle","mLive","mWork","mRes","mNA"].forEach(k=>$(k).hidden=k!==w)}
+function renderCount(){$("mCount").innerHTML=[0,2,3,4,5,6,7,8,9,10].map(k=>`<button class="chip" data-k="${k}" aria-pressed="${M.count===k}">${k?k+"명":"자동"}</button>`).join("");
+ $("mCount").querySelectorAll("button").forEach(b=>b.onclick=()=>{M.count=+b.dataset.k;save();renderCount()})}
+renderCount();
+let pick=-1,legEdit=-1;
+function renderRes(){const spk=[...new Set(M.segs.map(x=>x.s))].sort((a,b)=>a-b);
+ $("mLeg").innerHTML=spk.map(i=>legEdit===i?`<input style="--c:${col(i)}" id="legIn" value="${esc(mName(i))}" maxlength="12">`:`<button class="chip" style="--c:${col(i)}" data-l="${i}"><i></i>${esc(mName(i))}</button>`).join("");
+ $("mLeg").querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{legEdit=+b.dataset.l;renderRes();const e=$("legIn");e.focus();e.select()});
+ const li=$("legIn");if(li){const done=()=>{M.names[legEdit]=li.value.trim()||`화자 ${legEdit+1}`;legEdit=-1;save();renderRes()};li.onblur=done;li.onkeydown=e=>{if(e.key==="Enter")li.blur()}}
+ $("mList").innerHTML=M.segs.map((x,k)=>`<div class="card bub" style="--c:${col(x.s)}"><b></b><div><div class="who"><button data-p="${k}">${esc(mName(x.s))} ▾</button><span>${mm(x.t0)}</span></div><p>${esc(x.text)}</p>${pick===k?`<div class="pick">${spk.concat([Math.max(-1,...spk)+1]).map(i=>`<button style="--c:${col(i)}" data-to="${i}">${esc(mName(i))}</button>`).join("")}</div>`:""}</div></div>`).join("");
+ $("mList").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const k=+b.dataset.p;pick=pick===k?-1:k;renderRes()});
+ $("mList").querySelectorAll("[data-to]").forEach(b=>b.onclick=()=>{M.segs[pick].s=+b.dataset.to;pick=-1;save();renderRes();toast("말한 사람을 바꿨어요")});}
+const mText=()=>M.segs.map(x=>`${mName(x.s)} [${mm(x.t0)}]: ${x.text}`).join("\n");
+$("mCopy").onclick=()=>{const t=mText();if(NB)NB.copy(t);else navigator.clipboard?.writeText(t).catch(()=>{});toast("복사했어요")};
+$("mShare").onclick=()=>NB?NB.share(mText()):toast("앱에서만 돼요");
+$("mKeep").onclick=()=>{S.notes.unshift({t:mText(),d:Date.now()});save();toast("보관함에 넣었어요")};
+$("mNew").onclick=()=>{mShow("mIdle")};
+$("mRec").onclick=()=>{if(!canMeet)return;NB.meetStart()};
+$("mStop").onclick=()=>{NB.meetStop(M.count);mShow("mWork");$("mStage").textContent="녹음 마무리 중";$("mBar").firstChild.style.width="1%";$("mPct").textContent="0%"};
+$("mCancel").onclick=()=>{NB.meetCancel();mShow("mIdle");toast("녹음을 버렸어요")};
+window.__meet=(t,x)=>{
+ if(t==="started"){lv.fill(0);$("mTime").textContent="00:00";mShow("mLive")}
+ else if(t==="time")$("mTime").textContent=mm(+x);
+ else if(t==="level"){lv.shift();lv.push(Math.min(1,+x*2.2));$("mBars").querySelectorAll("i").forEach((e,i)=>e.style.height=Math.max(6,lv[i]*100)+"%")}
+ else if(t==="limit"){$("mStop").click();toast("60분이 되어 정리를 시작해요")}
+ else if(t==="progress"){const [st,p]=x.split("|");$("mStage").textContent=st;$("mPct").textContent=p+"%";$("mBar").firstChild.style.width=p+"%"}
+ else if(t==="result"){let a=[];try{a=JSON.parse(x)}catch(e){}M.segs=a;M.names={};pick=-1;save();
+  if(!a.length){mShow("mIdle");return toast("알아들은 말이 없어요")}renderRes();mShow("mRes");if(NB.haptic)NB.haptic()}
+ else if(t==="error"){mShow(M.segs.length?"mRes":"mIdle");toast(x||"문제가 생겼어요")}};
+if(!canMeet)mShow("mNA");else if(M.segs.length){renderRes();mShow("mRes")}else mShow("mIdle");
 
 renderSets();renderQ();tab(S.tab);
 }
