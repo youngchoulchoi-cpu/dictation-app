@@ -229,7 +229,7 @@ let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");
 
 /* 안드로이드 연결 or 웹 기능 */
 function nativeDict(){const h={p:[],f:[],s:[]};
- window.__dict=(t,x)=>{if(t==="partial")h.p.forEach(f=>f({text:x}));else if(t==="final")h.f.forEach(f=>f({text:x}));else if(t==="state")h.s.forEach(f=>f({state:x}));else if(t==="denied")micDenied()};
+ window.__dict=(t,x)=>{if(t==="partial")h.p.forEach(f=>f({text:x}));else if(t==="final")h.f.forEach(f=>f({text:x}));else if(t==="state")h.s.forEach(f=>f({state:x}));else if(t==="denied")micDenied();else if(t==="error")toast("인식이 자꾸 끊겨요. 인터넷을 확인하고 다시 눌러 주세요")};
  return{start:()=>{NB.startListening();return Promise.resolve()},stop:()=>{NB.stopListening();return Promise.resolve()},onPartial:f=>h.p.push(f),onFinal:f=>h.f.push(f),onState:f=>h.s.push(f)}}
 function nativeTts(){let pend=null;const hs=[];
  window.__tts=t=>{if(t==="start")hs.forEach(f=>f({state:"speaking"}));else{hs.forEach(f=>f({state:"idle"}));if(pend){t==="done"?pend.ok():pend.no({code:t});pend=null}}};
@@ -268,7 +268,7 @@ function setOn(v){on=v;mic.classList.toggle("on",v);$("stat").hidden=!v;mic.setA
  D.onState(({state})=>setOn(state==="listening"));
 })();
 mic.onclick=()=>{if(!D)return;if(on){D.stop().catch(()=>{});return}
- D.start().catch(e=>{/not_granted/.test(e?.code||e?.message||"")?micDenied():toast("다시 눌러 주세요")})};
+ if(NB)setOn(true);D.start().catch(e=>{/not_granted/.test(e?.code||e?.message||"")?micDenied():toast("다시 눌러 주세요")})};
 
 /* 받아쓰기 연습 */
 let T=null,speaking=false;

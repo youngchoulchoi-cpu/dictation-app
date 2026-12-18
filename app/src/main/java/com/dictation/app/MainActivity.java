@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+        if (SpeechRecognizer.isRecognitionAvailable(this)) ensureRecognizer(false);
 
         tts = new TextToSpeech(this, st -> {
             if (st == TextToSpeech.SUCCESS) {
@@ -80,20 +81,29 @@ public class MainActivity extends Activity {
         ui.post(() -> web.evaluateJavascript(code, null));
     }
 
+    private boolean segmented = Build.VERSION.SDK_INT >= 33;
+    private String pendingPartial = "";
+    private int failCount = 0;
+    private long sessionStart = 0;
+
+    private void ensureRecognizer(boolean fresh) {
+        if (fresh && rec != null) { rec.destroy(); rec = null; }
+        if (rec == null) {
+            rec = SpeechRecognizer.createSpeechRecognizer(this);
+            rec.setRecognitionListener(listener);
+        }
+    }
+
     private void startRec() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            js("__dict", "denied");
-            return;
-        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("__dict", "denied"); return; }
         wantListening = true;
-        if (rec == null) {
-            rec = SpeechRecognizer.createSpeechRecognizer(this);
-            rec.setRecognitionListener(listener);
-        }
+        failCount = 0;
+        pendingPartial = "";
+        ensureRecognizer(false);
         js("__dict", "state", "listening");
         listenOnce();
     }
@@ -102,15 +112,50 @@ public class MainActivity extends Activity {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR");
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ko-KR");
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
-        rec.startListening(i);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        // 문장 사이 짧은 쉼에서 끊기지 않도록 여유를 둔다
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+        if (Build.VERSION.SDK_INT >= 33) {
+            i.putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY);
+            if (segmented) {
+                // 한 번 켜면 재시작 없이 계속 듣는 세션 (재시작 틈에 말이 빠지는 문제 방지)
+                i.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 10 * 60 * 1000L);
+            }
+        }
+        sessionStart = System.currentTimeMillis();
+        try {
+            rec.startListening(i);
+        } catch (Exception e) {
+            ensureRecognizer(true);
+            rec.startListening(i);
+        }
     }
 
     private void stopRec() {
         wantListening = false;
         if (rec != null) rec.stopListening();
+        flushPartial();
         js("__dict", "state", "idle");
+    }
+
+    private void flushPartial() {
+        if (!pendingPartial.isEmpty()) {
+            js("__dict", "final", pendingPartial);
+            pendingPartial = "";
+        }
+    }
+
+    private void deliver(Bundle r) {
+        ArrayList<String> l = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        String t = (l != null && !l.isEmpty()) ? l.get(0).trim() : "";
+        if (t.isEmpty()) t = pendingPartial;   // 결과가 비면 마지막 중간 결과라도 살린다
+        pendingPartial = "";
+        if (!t.isEmpty()) { js("__dict", "final", t); failCount = 0; }
     }
 
     private final RecognitionListener listener = new RecognitionListener() {
@@ -123,35 +168,59 @@ public class MainActivity extends Activity {
 
         @Override public void onPartialResults(Bundle r) {
             ArrayList<String> l = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (l != null && !l.isEmpty()) js("__dict", "partial", l.get(0));
+            if (l != null && !l.isEmpty() && !l.get(0).trim().isEmpty()) {
+                pendingPartial = l.get(0).trim();
+                js("__dict", "partial", pendingPartial);
+            }
+        }
+
+        @Override public void onSegmentResults(Bundle r) { deliver(r); }
+
+        @Override public void onEndOfSegmentedSession() {
+            flushPartial();
+            if (wantListening) listenOnce(); else js("__dict", "state", "idle");
         }
 
         @Override public void onResults(Bundle r) {
-            ArrayList<String> l = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (l != null && !l.isEmpty()) js("__dict", "final", l.get(0));
-            again();
+            deliver(r);
+            if (wantListening) listenOnce(); else js("__dict", "state", "idle");
         }
 
         @Override public void onError(int e) {
+            flushPartial();
             if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                 wantListening = false;
                 js("__dict", "denied");
                 return;
             }
-            if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                again();
+            if (!wantListening) { js("__dict", "state", "idle"); return; }
+            // 분할 세션을 지원하지 않는 기기면 곧바로 오류가 난다 → 일반 방식으로 전환
+            if (segmented && System.currentTimeMillis() - sessionStart < 1500
+                    && e != SpeechRecognizer.ERROR_NO_MATCH && e != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                segmented = false;
+                ensureRecognizer(true);
+                listenOnce();
                 return;
             }
-            wantListening = false;
-            js("__dict", "state", "idle");
+            if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                listenOnce();
+                return;
+            }
+            // 네트워크·서버·바쁨 오류는 인식기를 새로 만들어 다시 시도
+            if (++failCount > 5) {
+                wantListening = false;
+                js("__dict", "error", "retry");
+                js("__dict", "state", "idle");
+                return;
+            }
+            long wait = Math.min(2000, 200L * failCount);
+            ui.postDelayed(() -> {
+                if (!wantListening) return;
+                ensureRecognizer(true);
+                listenOnce();
+            }, wait);
         }
     };
-
-    private void again() {
-        if (wantListening) ui.postDelayed(() -> { if (wantListening) listenOnce(); }, 250);
-        else js("__dict", "state", "idle");
-    }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] g) {
