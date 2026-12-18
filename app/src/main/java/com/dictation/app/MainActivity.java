@@ -25,6 +25,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -36,6 +38,8 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean wantListening = false;
+    private MeetingEngine meet;
+    private boolean pendingMeet = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,6 +62,7 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         if (SpeechRecognizer.isRecognitionAvailable(this)) ensureRecognizer(false);
+        meet = new MeetingEngine(this, (t, x) -> { js("__meet", t, x); if (!"level".equals(t) && !"time".equals(t) && !"progress".equals(t)) ui.post(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)); return kotlin.Unit.INSTANCE; });
 
         tts = new TextToSpeech(this, st -> {
             if (st == TextToSpeech.SUCCESS) {
@@ -76,8 +81,8 @@ public class MainActivity extends Activity {
     private void js(String fn, String type) { js(fn, type, null); }
 
     private void js(String fn, String type, String text) {
-        String arg = text == null ? "" : ",\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\"";
-        String code = "window." + fn + "&&window." + fn + "(\"" + type + "\"" + arg + ")";
+        String arg = text == null ? "" : "," + JSONObject.quote(text);
+        String code = "window." + fn + "&&window." + fn + "(" + JSONObject.quote(type) + arg + ")";
         ui.post(() -> web.evaluateJavascript(code, null));
     }
 
@@ -225,11 +230,29 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         if (code != REQ_MIC) return;
-        if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) startRec();
-        else js("__dict", "denied");
+        boolean ok = g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED;
+        if (pendingMeet) { pendingMeet = false; if (ok) startMeet(); else js("__meet", "error", "마이크 권한이 필요해요"); return; }
+        if (ok) startRec(); else js("__dict", "denied");
+    }
+
+    private void startMeet() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingMeet = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            return;
+        }
+        if (wantListening) stopRec();
+        if (meet.start()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            js("__meet", "started");
+        } else js("__meet", "error", "녹음을 시작하지 못했어요");
     }
 
     private class Bridge {
+        @JavascriptInterface public void meetStart() { ui.post(MainActivity.this::startMeet); }
+        @JavascriptInterface public void meetStop(int speakers) { meet.stop(speakers); }
+        @JavascriptInterface public void meetCancel() { meet.cancel(); ui.post(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)); }
+        @JavascriptInterface public boolean meetAvailable() { return true; }
         @JavascriptInterface public void startListening() { ui.post(MainActivity.this::startRec); }
         @JavascriptInterface public void stopListening() { ui.post(MainActivity.this::stopRec); }
 
@@ -274,6 +297,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (rec != null) rec.destroy();
         if (tts != null) tts.shutdown();
+        if (meet != null) meet.release();
         super.onDestroy();
     }
 }

@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+env:
+  SHERPA_VER: "2.0.3"
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,14 +19,49 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+
+      - name: Cache models
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/libs
+            app/src/main/assets/models
+          key: models-${{ env.SHERPA_VER }}-v1
+
+      - name: Download sherpa-onnx and models
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          R=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          mkdir -p app/libs app/src/main/assets/models/asr /tmp/m
+          curl -fsSL -o app/libs/sherpa-onnx.aar $R/v${SHERPA_VER}/sherpa-onnx-${SHERPA_VER}.aar
+          curl -fsSL $R/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 | tar xj -C /tmp/m
+          cp /tmp/m/sherpa-onnx-pyannote-segmentation-3-0/model.onnx app/src/main/assets/models/seg.onnx
+          curl -fsSL -o app/src/main/assets/models/emb.onnx $R/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx
+          curl -fsSL $R/asr-models/sherpa-onnx-zipformer-korean-2024-06-24.tar.bz2 | tar xj -C /tmp/m
+          K=/tmp/m/sherpa-onnx-zipformer-korean-2024-06-24
+          cp $K/encoder-epoch-99-avg-1.int8.onnx app/src/main/assets/models/asr/encoder.onnx
+          cp $K/decoder-epoch-99-avg-1.onnx app/src/main/assets/models/asr/decoder.onnx
+          cp $K/joiner-epoch-99-avg-1.int8.onnx app/src/main/assets/models/asr/joiner.onnx
+          cp $K/tokens.txt app/src/main/assets/models/asr/tokens.txt
+
+      - name: Inspect AAR
+        run: |
+          unzip -l app/libs/sherpa-onnx.aar | head -40
+          ls -la app/src/main/assets/models app/src/main/assets/models/asr
+
       - name: Build
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
       - name: Rename
-        run: cp app/build/outputs/apk/debug/app-debug.apk dictation.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk dictation.apk && ls -la dictation.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: dictation-apk
           path: dictation.apk
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
