@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>받아쓰기</title>
+<meta name="claude:search" content="한국어 받아쓰기 앱. 마이크로 말하면 글로 적어 주는 음성 받아쓰기, 문장을 듣고 원고지 칸에 받아 적은 뒤 빨간 펜으로 채점하는 받아쓰기 연습, 적은 글을 모아 두는 보관함이 있습니다. 흰 공책과 빨간 펜 느낌에 하단 탭 바가 있는 모바일 앱 화면입니다.">
+<link rel="stylesheet" href="fonts/do-hyeon.css">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f1,#101219);--card:light-dark(#ffffff,#1a1d27);--ink:light-dark(#1b1f3b,#eceef8);--mute:light-dark(#6b6f86,#9da2bb);--rule:light-dark(#e9e6df,#2a2e3c);--grid:light-dark(#f1aaa2,#6b3a37);--red:light-dark(#e0362c,#ff5a4e);--blue:light-dark(#2350d8,#7d9bff);--shade:light-dark(rgba(27,31,59,.08),rgba(0,0,0,.4))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.dh{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 20px 10px;display:flex;align-items:end;justify-content:space-between;gap:10px}
+.top h1{font-size:40px;letter-spacing:-.5px}
+.top h1 b{color:var(--red);font-weight:400}
+.top p{margin:2px 0 0;color:var(--mute);font-size:14px}
+main{max-width:720px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-bottom) + 190px)}
+.card{background:var(--card);border-radius:22px;box-shadow:0 1px 0 var(--rule),0 10px 30px var(--shade)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--rule);font-size:14px;font-weight:500}
+.chip svg{width:18px;height:18px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);box-shadow:none}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 160px);transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;z-index:20;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<header class="top">
+  <div>
+    <h1>받아<b>쓰기</b></h1>
+    <p id="sub">말하면 적어 드려요</p>
+  </div>
+  <div id="stat" class="chip" hidden><span class="eq"><i></i><i></i><i></i><i></i></span>듣는 중</div>
+</header>
+<div class="toast" id="toast"></div>
+
+<main>
+<div class="sets" id="sets" hidden></div>
+
+<style>
+.eq{display:inline-flex;gap:2px;align-items:center;height:14px}
+.eq i{width:3px;height:100%;background:var(--red);border-radius:2px;animation:eq .9s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.15s}.eq i:nth-child(3){animation-delay:.3s}.eq i:nth-child(4){animation-delay:.45s}
+@keyframes eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+.note{position:relative;padding:18px 18px 14px 34px;min-height:52vh;display:flex;flex-direction:column}
+.note::before{content:"";position:absolute;left:22px;top:0;bottom:0;width:1.5px;background:var(--grid)}
+.note textarea{flex:1;width:100%;min-height:42vh;border:0;background:transparent;resize:none;font-size:19px;line-height:38px;padding:0 0 0 6px;outline:0;background-image:repeating-linear-gradient(to bottom,transparent 0 37px,var(--rule) 37px 38px);background-attachment:local}
+.note textarea::placeholder{color:var(--mute)}
+#live{color:var(--blue);font-size:17px;min-height:26px;padding-left:6px}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;padding:8px 6px 0}
+.acts{display:flex;gap:8px;overflow-x:auto;padding:14px 2px 4px;scrollbar-width:none}
+.acts .chip{flex:none}
+.fab{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 82px);transform:translateX(-50%);z-index:6;display:grid;justify-items:center;gap:6px}
+#mic{width:78px;height:78px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;box-shadow:0 10px 26px rgba(224,54,44,.45);position:relative;transition:transform .15s}
+#mic:active{transform:scale(.94)}
+#mic svg{width:32px;height:32px}
+#mic::before,#mic::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--red);opacity:0}
+#mic.on::before{animation:ring 1.6s infinite}#mic.on::after{animation:ring 1.6s .8s infinite}
+#mic.on{background:var(--ink)}
+@keyframes ring{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.8);opacity:0}}
+#micLbl{font-size:13px;font-weight:700;background:var(--bg);padding:2px 10px;border-radius:999px}
+#noMic{margin:12px 4px 0;font-size:14px;color:var(--mute)}
+</style>
+<section id="vRec">
+  <div class="card note">
+    <textarea id="out" placeholder="아래 빨간 마이크를 누르고 말해 보세요.&#10;적힌 글은 직접 고칠 수도 있어요."></textarea>
+    <div id="live" aria-live="polite"></div>
+    <div class="meta"><span id="count">0자</span><span id="when"></span></div>
+  </div>
+  <div class="acts">
+    <button class="chip" id="copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>복사</button>
+    <button class="chip" id="share" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>공유</button>
+    <button class="chip" id="keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>보관</button>
+    <button class="chip" id="undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>되돌리기</button>
+    <button class="chip" id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>지우기</button>
+  </div>
+  <p id="noMic" hidden></p>
+  <div class="fab" id="fab">
+    <button id="mic" aria-label="받아쓰기 시작"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <span id="micLbl">눌러서 말하기</span>
+  </div>
+</section>
+
+<style>
+.sets{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:none}
+.sets .chip{flex:none}
+.q{padding:20px}
+.qh{display:flex;justify-content:space-between;align-items:baseline}
+.qh h2{font-size:44px}
+.qh span{color:var(--mute);font-size:14px}
+.prog{height:8px;border-radius:9px;background:var(--rule);margin:12px 0 18px;overflow:hidden;display:flex;gap:2px}
+.prog i{flex:1;background:var(--rule)}
+.prog i.o{background:var(--blue)}.prog i.x{background:var(--red)}.prog i.c{background:var(--ink)}
+.listen{display:flex;gap:12px;align-items:center;min-height:92px}
+#play{width:64px;height:64px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;flex:none}
+#play svg{width:26px;height:26px}
+#play.on{background:var(--red);color:#fff}
+.listen p{margin:0;font-size:14px;color:var(--mute)}
+.listen .chip{margin-top:6px}
+#peek{margin-top:12px;font-size:22px;padding:10px 14px;border-radius:14px;background:var(--bg)}
+.gp{position:relative;margin-top:18px}
+.grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1.5px;background:var(--grid);border:1.5px solid var(--grid)}
+.grid span{aspect-ratio:1;line-height:1;overflow:hidden;display:grid;place-items:center;background:var(--card);font-size:clamp(18px,5.4vw,30px);position:relative}
+.grid span.w::after{content:"";position:absolute;inset:8%;border:2.5px solid var(--red);border-radius:50%;transform:rotate(-8deg)}
+.grid span.w{color:var(--red)}
+.grid span.m{background:light-dark(#fde8e6,#3a1c1a)}
+.grid.ans span{color:var(--blue)}
+#ans{width:100%;margin-top:14px;min-height:54px;border-radius:14px;border:2px solid var(--rule);background:var(--bg);padding:0 14px;font-size:18px}
+#ans:focus{border-color:var(--ink);outline:0}
+.btn{width:100%;min-height:54px;border-radius:16px;background:var(--red);color:#fff;font-size:18px;font-weight:700;margin-top:12px}
+.btn.dark{background:var(--ink);color:var(--bg)}
+#stampBox{margin-left:auto}
+.stamp{width:92px;height:92px;border-radius:50%;border:4px solid var(--red);color:var(--red);display:grid;place-items:center;text-align:center;font-family:"Do Hyeon",sans-serif;font-size:19px;line-height:1.1;transform:rotate(-14deg);animation:stamp .35s cubic-bezier(.2,1.6,.4,1)}
+.stamp.x{border-color:var(--mute);color:var(--mute);font-size:17px}
+@keyframes stamp{0%{transform:rotate(-14deg) scale(2.2);opacity:0}100%{transform:rotate(-14deg) scale(1);opacity:1}}
+.lbl{font-size:13px;color:var(--mute);margin:16px 0 6px;font-weight:700}
+#tip{margin:12px 0 0;color:var(--red);font-weight:700}
+</style>
+<section id="vPra" hidden>
+  <div id="game" class="card q">
+    <div class="qh"><h2 id="qNo">1번</h2><span id="qOf"></span></div>
+    <div class="prog" id="prog"></div>
+    <div class="listen">
+      <button id="play" aria-label="문장 듣기"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button>
+      <div>
+        <p id="ttsNote">문장을 들어 보세요</p>
+        <button class="chip" id="slow">🐢 천천히</button>
+        <button class="chip" id="show" hidden>3초 보기</button>
+      </div>
+      <div id="stampBox"></div>
+    </div>
+    <div id="peek" hidden></div>
+    <form id="f">
+      <input id="ans" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="들은 문장을 적어 보세요">
+      <div class="gp"><div class="lbl" id="myLbl">내 답</div><div class="grid" id="gMine"></div></div>
+      <div id="right" hidden><div class="lbl">바른 답</div><div class="grid ans" id="gRight"></div><p id="tip"></p></div>
+      <button class="btn" id="check" type="submit">채점하기</button>
+      <button class="btn dark" id="next" type="button" hidden>다음 문제</button>
+    </form>
+  </div>
+</section>
+
+<style>
+#done{padding:26px 20px;text-align:center}
+#done .big{position:relative;width:170px;height:170px;margin:8px auto 16px;border-radius:50%;border:6px solid var(--red);display:grid;place-items:center;transform:rotate(-8deg)}
+#done .big b{font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:72px;color:var(--red);line-height:1}
+#done .big small{position:absolute;bottom:22px;color:var(--red);font-weight:700}
+#done ol{text-align:left;padding:0;margin:18px 0 0;list-style:none}
+#done li{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--rule)}
+#done li b{width:26px;height:26px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff}
+#done li b.o{background:var(--blue)}#done li b.x{background:var(--red)}
+#custom{padding:18px;margin-top:14px}
+#custom h3{font-size:24px}
+#list{width:100%;min-height:200px;margin-top:10px;border-radius:14px;border:2px solid var(--rule);background:var(--bg);padding:10px 14px;font-size:16px;line-height:1.8}
+</style>
+<section id="vDone" hidden>
+  <div class="card" id="done">
+    <h2 style="font-size:30px">오늘의 받아쓰기</h2>
+    <div class="big"><b id="final">0</b><small>점</small></div>
+    <p id="finalNote" style="margin:0;color:var(--mute)"></p>
+    <ol id="sum"></ol>
+    <button class="btn" id="again">다시 하기</button>
+  </div>
+</section>
+<section id="vCustom" hidden>
+  <div class="card" id="custom">
+    <h3>내 문장</h3>
+    <p style="margin:4px 0 0;color:var(--mute);font-size:14px">한 줄에 한 문장씩 적으세요. 저장하면 바로 시험이 시작됩니다.</p>
+    <textarea id="list" placeholder="예) 가을 하늘이 맑고 높습니다."></textarea>
+    <button class="btn" id="apply">저장하고 시작</button>
+  </div>
+</section>
+
+<style>
+.empty{text-align:center;color:var(--mute);padding:60px 20px}
+.empty svg{width:56px;height:56px;opacity:.4}
+.item{padding:16px 18px;margin-bottom:12px;display:block;width:100%;text-align:left}
+.item p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:16px}
+.item div{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--mute);font-size:13px}
+.item .del{min-height:36px;padding:0 10px;color:var(--red);font-weight:700}
+</style>
+<section id="vNotes" hidden>
+  <div id="notes"></div>
+</section>
+
+</main>
+
+<style>
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--card);box-shadow:0 -1px 0 var(--rule);display:flex;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+nav.tabs button{flex:1;min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--mute);border-radius:14px}
+nav.tabs svg{width:24px;height:24px}
+nav.tabs button[aria-selected=true]{color:var(--red)}
+</style>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-t="rec" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>받아쓰기</button>
+  <button role="tab" data-t="pra" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg>연습</button>
+  <button role="tab" data-t="notes" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>보관함</button>
+</nav>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const NB=window.AndroidBridge;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.replace(/\s+/g," ").trim();
+const SETS={
+ "1학년":["가을 하늘이 맑고 높습니다.","동생과 함께 놀이터에 갔어요.","내일은 비가 올 것 같아요.","우리 반 친구들은 모두 착해요.","깨끗하게 손을 씻읍시다.","눈사람을 만들고 싶어요.","엄마가 김밥을 싸 주셨다.","강아지가 꼬리를 흔들어요.","선생님께 인사를 드렸습니다.","나뭇잎이 바람에 날려요."],
+ "2학년":["할머니께서 맛있는 떡을 만들어 주셨다.","책을 읽으면 마음이 넓어집니다.","강아지가 꼬리를 흔들며 반겨 주었다.","햇볕이 따뜻해서 기분이 좋았다.","짝꿍과 사이좋게 지내기로 약속했다.","달님이 창문 너머로 웃고 있었다.","넓은 운동장에서 줄넘기를 했다.","읽고 싶은 책을 빌려 왔습니다.","박물관에서 옛날 물건을 구경했다.","오늘은 몹시 추워서 장갑을 꼈다."]
+};
+const LS="dictation.v2";
+let S={tab:"rec",text:"",set:"1학년",custom:[],idx:0,res:[],answers:[],checked:false,notes:[],edit:false};
+try{const s=JSON.parse(localStorage.getItem(LS)||"null");if(s)S={...S,...s}}catch(e){}
+const hd=self.claude?.hot?.data;if(hd&&hd.set)S={...S,...hd};
+self.claude?.hot?.snapshot?.(()=>S);
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const list=()=>S.set==="내 문장"?S.custom:SETS[S.set];
+let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1600)};
+
+/* 안드로이드 연결 or 웹 기능 */
+function nativeDict(){const h={p:[],f:[],s:[]};
+ window.__dict=(t,x)=>{if(t==="partial")h.p.forEach(f=>f({text:x}));else if(t==="final")h.f.forEach(f=>f({text:x}));else if(t==="state")h.s.forEach(f=>f({state:x}));else if(t==="denied")micDenied()};
+ return{start:()=>{NB.startListening();return Promise.resolve()},stop:()=>{NB.stopListening();return Promise.resolve()},onPartial:f=>h.p.push(f),onFinal:f=>h.f.push(f),onState:f=>h.s.push(f)}}
+function nativeTts(){let pend=null;const hs=[];
+ window.__tts=t=>{if(t==="start")hs.forEach(f=>f({state:"speaking"}));else{hs.forEach(f=>f({state:"idle"}));if(pend){t==="done"?pend.ok():pend.no({code:t});pend=null}}};
+ return{speak:(text,o={})=>new Promise((ok,no)=>{pend={ok,no};NB.speak(text,o.rate||1)}),stop:()=>NB.stopSpeaking(),onState:f=>hs.push(f)}}
+async function cap(n){if(NB)return n==="dictation"?nativeDict():nativeTts();try{return await self.claude?.use?.(n)||null}catch(e){return null}}
+
+/* 탭 */
+const subs={rec:"말하면 적어 드려요",pra:"듣고 쓰면 빨간 펜으로 채점해요",notes:"보관한 글"};
+function tab(t){S.tab=t;document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));
+ const pra=t==="pra",n=list().length,edit=pra&&S.set==="내 문장"&&(S.edit||!n);
+ $("sets").hidden=!pra;$("vRec").hidden=t!=="rec";$("fab").hidden=t!=="rec"||micOff;
+ $("vCustom").hidden=!edit;$("vPra").hidden=!pra||edit||S.idx>=n;$("vDone").hidden=!pra||edit||S.idx<n;
+ $("vNotes").hidden=t!=="notes";$("sub").textContent=subs[t];
+ if(t==="notes")renderNotes();save()}
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+/* 음성 받아쓰기 */
+const out=$("out");let hist=[],micOff=false;
+out.value=S.text;
+const cnt=()=>{const v=out.value.trim();$("count").textContent=`${v.replace(/\s/g,"").length}자 · ${v?v.split(/\s+/).length:0}단어`};
+const setText=v=>{hist.push(out.value);$("undo").disabled=false;out.value=v;S.text=v;cnt();save()};
+out.addEventListener("input",()=>{S.text=out.value;cnt();save()});cnt();
+$("undo").onclick=()=>{if(!hist.length)return;out.value=hist.pop();S.text=out.value;cnt();save();$("undo").disabled=!hist.length};
+$("clear").onclick=()=>{if(out.value){setText("");toast("지웠어요 · 되돌리기 가능")}};
+$("copy").onclick=async()=>{if(!out.value.trim())return toast("적힌 글이 없어요");if(NB){NB.copy(out.value);return toast("복사했어요")}try{await navigator.clipboard.writeText(out.value);toast("복사했어요")}catch(e){out.select();toast("글을 선택했어요. 길게 눌러 복사하세요")}};
+if(NB){$("share").hidden=false;$("share").onclick=()=>out.value.trim()?NB.share(out.value):toast("적힌 글이 없어요")}
+$("keep").onclick=()=>{const v=out.value.trim();if(!v)return toast("적힌 글이 없어요");S.notes.unshift({t:v,d:Date.now()});save();toast("보관함에 넣었어요")};
+
+const mic=$("mic");let D=null,on=false;
+function micDenied(){micOff=true;$("fab").hidden=true;$("noMic").hidden=false;$("noMic").textContent="마이크 권한이 없어 말로 받아쓰기를 할 수 없어요. 설정에서 마이크를 허용하거나 직접 입력하세요."}
+function setOn(v){on=v;mic.classList.toggle("on",v);$("stat").hidden=!v;mic.setAttribute("aria-label",v?"멈추기":"받아쓰기 시작");$("micLbl").textContent=v?"눌러서 멈추기":"눌러서 말하기";if(!v)$("live").textContent=""}
+(async()=>{D=await cap("dictation");
+ if(!D){micOff=true;$("fab").hidden=true;$("noMic").hidden=false;$("noMic").textContent="이 화면에서는 마이크를 쓸 수 없어요. 키보드의 마이크 버튼이나 직접 입력을 이용하세요.";return}
+ D.onPartial(({text})=>$("live").textContent=text||"");
+ D.onFinal(({text})=>{text=(text||"").trim();if(!text)return;const v=out.value;setText(v+(v&&!/\s$/.test(v)?" ":"")+text);$("live").textContent="";out.scrollTop=out.scrollHeight;$("when").textContent=new Date().toLocaleTimeString("ko-KR",{hour:"numeric",minute:"2-digit"})});
+ D.onState(({state})=>setOn(state==="listening"));
+})();
+mic.onclick=()=>{if(!D)return;if(on){D.stop().catch(()=>{});return}
+ D.start().catch(e=>{/not_granted/.test(e?.code||e?.message||"")?micDenied():toast("다시 눌러 주세요")})};
+
+/* 받아쓰기 연습 */
+let T=null,speaking=false;
+(async()=>{T=await cap("tts");
+ if(!T){$("play").hidden=true;$("slow").hidden=true;$("show").hidden=false;$("ttsNote").textContent="소리 기능이 없어요. 3초 동안 보고 적어 보세요."}
+ else T.onState?.(({state})=>{speaking=state==="speaking";$("play").classList.toggle("on",speaking)})})();
+const speak=rate=>{if(!T)return;const s=list()[S.idx];if(!s)return;
+ T.speak(s,{language:"ko",rate}).catch(e=>{if(e?.code==="rate_limited")toast("잠시 뒤 다시 눌러 주세요");else if(e?.code&&e.code!=="viewer_stopped")toast("소리를 재생하지 못했어요")})};
+$("play").onclick=()=>{if(speaking){T.stop?.();return}speak(1)};$("slow").onclick=()=>speak(.7);
+$("show").onclick=()=>{const p=$("peek");p.textContent=list()[S.idx];p.hidden=false;setTimeout(()=>p.hidden=true,3000)};
+
+function diff(a,b){const n=a.length,m=b.length,L=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+ for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+ const r=[];let i=0,j=0;
+ while(i<n||j<m){if(i<n&&j<m&&a[i]===b[j]){r.push(["=",b[j]]);i++;j++}else if(j<m&&(i>=n||L[i][j+1]>=L[i+1][j])){r.push(["+",b[j]]);j++}else{r.push(["-",a[i]]);i++}}
+ return r}
+const cells=(arr)=>{const n=Math.max(10,Math.ceil(arr.length/10)*10);let h="";for(let k=0;k<n;k++){const c=arr[k];h+=`<span class="${c?c[1]:""}">${c&&c[0]!==" "?esc(c[0]):""}</span>`}return h};
+const drawMine=()=>{$("gMine").innerHTML=cells([...$("ans").value.replace(/\s+/g," ")].map(c=>[c,""]))};
+$("ans").addEventListener("input",()=>{if(!S.checked){drawMine();S.answers[S.idx]=$("ans").value;save()}});
+
+function renderSets(){$("sets").innerHTML=[...Object.keys(SETS),"내 문장"].map(k=>`<button class="chip" data-s="${esc(k)}" aria-pressed="${S.set===k}">${esc(k)}${k!=="내 문장"?" 예시":""}</button>`).join("");
+ $("sets").querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=b.dataset.s;
+  if(k==="내 문장"){S.edit=true;$("list").value=S.custom.join("\n")}else if(S.set===k)return;
+  S.set=k;S.idx=0;S.res=[];S.answers=[];S.checked=false;renderSets();renderQ();tab("pra")})}
+
+function grade(){const a=norm(list()[S.idx]),b=norm(S.answers[S.idx]||"");const ok=a===b;const d=diff(a,b);
+ $("gMine").innerHTML=cells(d.filter(x=>x[0]!=="-").map(([t,c])=>[c,t==="+"?"w":""]));
+ $("gRight").innerHTML=cells(d.filter(x=>x[0]!=="+").map(([t,c])=>[c,t==="-"?"m":""]));
+ $("right").hidden=ok;
+ $("tip").textContent=ok?"":a.replace(/ /g,"")===b.replace(/ /g,"")?"글자는 다 맞았어요! 띄어쓰기만 다시 보세요.":"빨간 동그라미가 틀린 글자, 분홍 칸이 빠진 글자예요.";
+ $("stampBox").innerHTML=ok?`<div class="stamp">참<br>잘했어요</div>`:`<div class="stamp x">다시<br>해 봐요</div>`;return ok}
+
+function renderQ(){const L=list(),n=L.length;
+ $("prog").innerHTML=L.map((_,i)=>`<i class="${S.res[i]===true?"o":S.res[i]===false?"x":i===S.idx?"c":""}"></i>`).join("");
+ if(n&&S.idx>=n){const sc=S.res.filter(Boolean).length;$("final").textContent=Math.round(sc/n*100);$("finalNote").textContent=`${n}문제 중 ${sc}문제를 맞혔어요`;
+  $("sum").innerHTML=L.map((s,i)=>`<li><b class="${S.res[i]?"o":"x"}">${i+1}</b><span>${esc(s)}${S.res[i]?"":`<br><small style="color:var(--red)">내 답: ${esc(S.answers[i]||"")}</small>`}</span></li>`).join("");return}
+ if(!n)return;
+ $("qNo").textContent=`${S.idx+1}번`;$("qOf").textContent=`${n}문제 · ${S.set}${S.set!=="내 문장"?" 예시":""}`;
+ $("ans").value=S.answers[S.idx]||"";$("ans").readOnly=S.checked;
+ $("check").hidden=S.checked;$("next").hidden=!S.checked;$("next").textContent=S.idx===n-1?"결과 보기":"다음 문제";
+ if(S.checked)grade();else{$("right").hidden=true;$("stampBox").innerHTML="";drawMine()}}
+$("f").addEventListener("submit",e=>{e.preventDefault();if(S.checked)return;const v=norm($("ans").value);if(!v){$("ans").focus();return toast("먼저 문장을 적어 주세요")}
+ S.answers[S.idx]=v;S.checked=true;S.res[S.idx]=grade();if(NB&&NB.haptic)NB.haptic();save();renderQ();$("ans").blur()});
+$("next").onclick=()=>{S.idx++;S.checked=false;save();renderQ();tab("pra");window.scrollTo({top:0,behavior:"smooth"})};
+$("again").onclick=()=>{S.idx=0;S.res=[];S.answers=[];S.checked=false;save();renderQ();tab("pra")};
+$("apply").onclick=()=>{const l=$("list").value.split("\n").map(norm).filter(Boolean);if(!l.length)return toast("문장을 한 줄 이상 적어 주세요");S.custom=l;S.edit=false;S.idx=0;S.res=[];S.answers=[];S.checked=false;save();renderQ();
+ tab("pra");toast(`${l.length}문제로 시작해요`)};
+
+/* 보관함 */
+function renderNotes(){const N=S.notes;
+ $("notes").innerHTML=N.length?N.map((x,i)=>`<div class="card item"><p>${esc(x.t)}</p><div><span>${esc(new Date(x.d).toLocaleString("ko-KR",{month:"long",day:"numeric",hour:"numeric",minute:"2-digit"}))}</span><span><button class="chip" data-o="${i}">열기</button> <button class="del" data-d="${i}">삭제</button></span></div></div>`).join("")
+ :`<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><p>아직 보관한 글이 없어요.<br>받아쓰기 화면에서 ‘보관’을 눌러 보세요.</p></div>`;
+ $("notes").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{setText(N[+b.dataset.o].t);tab("rec")});
+ $("notes").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{N.splice(+b.dataset.d,1);save();renderNotes();toast("삭제했어요")})}
+
+renderSets();renderQ();tab(S.tab);
+}
+</script>
+</body>
+</html>
